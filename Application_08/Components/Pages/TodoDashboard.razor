@@ -1,0 +1,170 @@
+﻿@page "/todo-dashboard"
+@using Application_08.Models
+@using Application_08.Services
+@inject ToDoService TodoService
+@rendermode InteractiveServer
+
+<div class="container mt-4 mb-5" style="max-width: 650px;">
+
+    <div class="p-4 mb-4 rounded-3 text-white text-center shadow-sm"
+         style="background: linear-gradient(135deg, #1a153a 0%, #322963 100%); border: 1px solid var(--border-color) !important;">
+        <h4 class="fw-bold mb-1"><i class="bi bi-grid-1x2-fill me-2 text-pink" style="color: #ff2a74;"></i>System Task Management</h4>
+        <p class="font-monospace mb-0 text-white-50" style="font-size: 0.75rem;">Active Node: SQLEXPRESS | DB: SystemTasksDB</p>
+    </div>
+
+    <div class="card p-4 rounded-3 shadow-sm border-0" style="background-color: var(--card-bg) !important; border: 1px solid var(--border-color) !important;">
+
+        <div class="mb-4">
+            <label class="form-label font-monospace text-muted small mb-2 text-uppercase fw-bold" style="letter-spacing: 0.5px;">Add New Objective</label>
+            <div class="input-group shadow-xs rounded-3 overflow-hidden" style="border: 1px solid var(--border-color);">
+                <input type="text" class="form-control border-0 py-3 px-3 fs-6"
+                       placeholder="What needs to be done?"
+                       @bind="newTaskTitle" @bind:event="oninput" @onkeyup="HandleKeyUp"
+                       style="background-color: var(--card-bg); color: var(--text-color);" />
+
+                <button class="btn px-4 fw-bold text-white border-0"
+                        @onclick="CreateTask"
+                        disabled="@string.IsNullOrWhiteSpace(newTaskTitle)"
+                        style="background-color: #7928ca; font-size: 0.9rem;">
+                    <i class="bi bi-plus-lg me-1"></i> Add Task
+                </button>
+            </div>
+        </div>
+
+        <div class="d-flex align-items-center justify-content-between border-bottom pb-2 mb-3">
+            <span class="font-monospace text-muted small text-uppercase fw-bold" style="letter-spacing: 0.5px;">Tasks Registry Stream</span>
+            <span class="badge rounded-pill" style="background-color: rgba(121, 40, 202, 0.15); color: #7928ca; font-family: monospace;">
+                Count: @(taskList?.Count ?? 0)
+            </span>
+        </div>
+
+        @if (taskList == null)
+        {
+            <div class="text-center py-5">
+                <div class="spinner-border text-primary spinner-border-sm mb-2" style="color: #7928ca !important;" role="status"></div>
+                <p class="text-muted font-monospace small mb-0">Reading data maps from SQL Server...</p>
+            </div>
+        }
+        else if (!taskList.Any())
+        {
+            <div class="text-center py-5 rounded-3 style-dashed" style="border: 1px dashed var(--border-color);">
+                <i class="bi bi-inbox text-muted fs-2 mb-2 d-block"></i>
+                <p class="text-muted font-monospace small mb-0">No records found. Type a task above to persist in DB.</p>
+            </div>
+        }
+        else
+        {
+            <div class="d-flex flex-column gap-3">
+                @foreach (var task in taskList)
+                {
+                    <div class="d-flex align-items-center justify-content-between p-3 rounded-3 shadow-xs item-row"
+                         style="background-color: rgba(121, 40, 202, 0.02); border: 1px solid var(--border-color); border-left: 5px solid @(task.IsCompleted ? "#198754" : "#ff2a74") !important;">
+
+                        <div class="d-flex align-items-center gap-3">
+                            <input type="checkbox" class="form-check-input cursor-pointer"
+                                   checked="@task.IsCompleted"
+                                   @onchange="(e) => ToggleStatus(task, e)"
+                                   style="transform: scale(1.2); accent-color: #7928ca;" />
+
+                            <div class="d-flex flex-column">
+                                <span class="fs-6 @(task.IsCompleted ? "text-decoration-line-through text-muted opacity-50" : "fw-medium")"
+                                      style="color: var(--text-color);">
+                                    @task.Title
+                                </span>
+                                <small class="text-muted font-monospace mt-1" style="font-size: 0.68rem;">
+                                    <i class="bi bi-clock me-1"></i>@task.CreatedAt.ToString("yyyy-MM-dd hh:mm tt")
+                                </small>
+                            </div>
+                        </div>
+
+                        <button class="btn btn-delete px-3 py-1 rounded-2 border-0 fw-bold font-monospace text-uppercase"
+                                @onclick="() => RemoveTask(task.Id)"
+                                style="font-size: 0.72rem; letter-spacing: 0.5px;">
+                            <i class="bi bi-trash3-fill me-1"></i> Delete
+                        </button>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</div>
+
+<style>
+    /* Clean CSS Matrix for Premium Interface Dynamics */
+    .item-row {
+        transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+        .item-row:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05) !important;
+            background-color: rgba(121, 40, 202, 0.06) !important;
+        }
+
+    /* Elegant Clean Delete Button Component Styling */
+    .btn-delete {
+        background-color: rgba(220, 53, 69, 0.08);
+        color: #dc3545;
+        transition: all 0.2s ease;
+    }
+
+        .btn-delete:hover {
+            background-color: #dc3545 !important;
+            color: #ffffff !important;
+            box-shadow: 0 3px 8px rgba(220, 53, 69, 0.25);
+        }
+
+    .btn:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+    }
+</style>
+
+@code {
+    private List<TaskItem>? taskList;
+    private string newTaskTitle = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadTasks();
+    }
+
+    private async Task LoadTasks()
+    {
+        taskList = await TodoService.GetAllTasksAsync();
+    }
+
+    private async Task CreateTask()
+    {
+        if (!string.IsNullOrWhiteSpace(newTaskTitle))
+        {
+            await TodoService.AddTaskAsync(newTaskTitle.Trim());
+            newTaskTitle = string.Empty;
+            await LoadTasks(); // Database refresh sequence
+        }
+    }
+
+    private async Task ToggleStatus(TaskItem task, ChangeEventArgs e)
+    {
+        if (e.Value is bool checkedValue)
+        {
+            task.IsCompleted = checkedValue;
+            await TodoService.UpdateTaskStatusAsync(task.Id, checkedValue);
+            await LoadTasks(); // Database state synchronization
+        }
+    }
+
+    private async Task RemoveTask(int id)
+    {
+        await TodoService.DeleteTaskAsync(id);
+        await LoadTasks(); // Instantly update view directly via database data drop
+    }
+
+    private async Task HandleKeyUp(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await CreateTask();
+        }
+    }
+}
